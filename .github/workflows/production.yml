@@ -1,0 +1,45 @@
+name: Production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  trigger:
+    name: Trigger portfolio production
+    if: ${{ vars.PORTFOLIO_DEPLOY == 'true' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Trigger production workflow
+        env:
+          PORTFOLIO_REPO_URL: ${{ vars.PORTFOLIO_REPO_URL }}
+          GH_TOKEN: ${{ secrets.PORTFOLIO_DEPLOY_TOKEN }}
+          GH_PROMPT_DISABLED: "1"
+        run: |
+          set -u
+          repository="${PORTFOLIO_REPO_URL#https://github.com/}"
+          repository="${repository%/}"
+          repository="${repository%.git}"
+          if [[ "$PORTFOLIO_REPO_URL" != https://github.com/* || "$PORTFOLIO_REPO_URL" == *.git/ ]] \
+            || [[ "$repository" == */. || "$repository" == */.. || "$repository" == *.git ]] \
+            || [[ ! "$repository" =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?/[A-Za-z0-9._-]+$ ]]; then
+            echo '::error::PORTFOLIO_REPO_URL must be a GitHub HTTPS repository URL.'
+            exit 1
+          fi
+          if [[ "${repository,,}" == "${GITHUB_REPOSITORY,,}" ]]; then
+            echo '::error::The portfolio must be a separate repository.'
+            exit 1
+          fi
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo '::error::PORTFOLIO_DEPLOY_TOKEN is missing.'
+            exit 1
+          fi
+          gh workflow run production.yml --repo "$repository" --ref main
